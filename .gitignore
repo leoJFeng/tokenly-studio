@@ -1,0 +1,11 @@
+.spike/
+node_modules/
+key.txt
+key-id.txt
+runs/
+node_modules/
+dist/
+release/
+apps/cli/*.tgz
+__pycache__/
+*.pyc

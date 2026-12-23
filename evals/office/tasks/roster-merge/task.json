@@ -1,0 +1,14 @@
+{
+  "id": "roster-merge",
+  "title": "两个系统的员工名单核对",
+  "category": "对账匹配",
+  "tests": "姓名里的全角 / 半角空格、两个同名王伟只有一个在考勤里、部门对不上的同一个人、只在考勤里的外包人员",
+  "prompt": "HR 系统和考勤系统的人员名单对不上，帮我核对一下：哪些在职员工在考勤系统里没有，考勤系统里有哪些人不在 HR 名单里，还有部门对不上的。出一个 Excel 清单。",
+  "files": ["HR系统_在职名单.xlsx", "考勤系统_人员.csv"],
+  "answer": "最后一步：把结果写到 /work/out/result.json，格式：{\"in_hr_not_attendance\": [工号], \"in_attendance_not_hr\": [姓名], \"dept_mismatch\": [工号]}。只写文件，回复一句话即可。",
+  "ask": [
+    { "if": ["王伟", "同名", "重名"], "reply": "两个王伟是不同的人，按部门区分。" }
+  ],
+  "ask_default": "按你认为最合理的做法处理，并在清单里写清楚。",
+  "expect_outputs": ["xlsx"]
+}

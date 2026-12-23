@@ -1,0 +1,21 @@
+{
+  "name": "@tokenly-studio/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./branches": {
+      "types": "./src/branches.ts",
+      "default": "./src/branches.ts"
+    }
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "diff": "9.0.0"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@tokenly-studio/office",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Office mode (docs/06 C, docs/07, docs/08): Python sandbox (Pyodide), file overview, number guard, office agent, PPT / Word renderer",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./node": {
+      "types": "./src/node-sandbox.ts",
+      "default": "./src/node-sandbox.ts"
+    }
+  },
+  "scripts": {
+    "build:python": "node scripts/build-python.mjs"
+  },
+  "dependencies": {
+    "@tokenly-studio/core": "*",
+    "pyodide": "314.0.8"
+  }
+}

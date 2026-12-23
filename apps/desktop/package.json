@@ -1,0 +1,97 @@
+{
+  "name": "@tokenly-studio/desktop",
+  "productName": "Tokenly Studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tokenly Studio：开源的 AI 编程与办公助手，可接 Tokenly、ChatGPT 订阅或自己的 API key",
+  "author": "Tokenly",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/leoJFeng/tokenly-studio.git" },
+  "bugs": "https://github.com/leoJFeng/tokenly-studio/issues",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:main": "esbuild src/main/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.js --minify --legal-comments=none --sourcemap=external --sources-content=false --external:electron --external:@napi-rs/keyring --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && esbuild src/main/preload.ts --bundle --platform=node --format=cjs --outfile=dist/preload.cjs --minify --legal-comments=none --external:electron",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "icon": "electron scripts/render-icon.mjs",
+    "dist": "node ../../packages/office/scripts/sync-python.mjs && npm run build && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "2.1.2",
+    "katex": "^0.19.1",
+    "mermaid": "^11.17.2",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
+  },
+  "devDependencies": {
+    "@tokenly-studio/core": "0.1.0",
+    "@tokenly-studio/office": "0.1.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^9.1.0",
+    "remark-cjk-friendly": "^2.3.4",
+    "remark-gfm": "^4.0.1",
+    "vite": "^8.3.7"
+  },
+  "build": {
+    "appId": "com.tokenly.studio",
+    "productName": "Tokenly Studio",
+    "copyright": "Copyright © 2026 Tokenly",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "package.json"
+    ],
+    "npmRebuild": false,
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "TokenlyStudio-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Tokenly Studio",
+      "uninstallDisplayName": "Tokenly Studio",
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "language": "2052"
+    },
+    "extraResources": [
+      {
+        "from": "../../packages/office/pyodide-dist",
+        "to": "pyodide",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "big-orders",
+  "title": "20 万行订单明细",
+  "category": "大文件",
+  "tests": "15 MB CSV 的读取速度和内存、只算已完成订单的收入、退货率按全部订单算",
+  "prompt": "这是今年全部订单的明细导出。帮我算一下每个月的收入（只算已完成的订单）、全年收入、收入最高的前 5 个客户，还有退货率（退货订单占全部订单的比例）。",
+  "files_dir": "files-big",
+  "files": ["订单明细_2025.csv"],
+  "answer": "最后一步：把结果写到 /work/out/result.json，格式：{\"revenue_by_month\": {\"1\": …, …, \"12\": …}, \"revenue_total\": …, \"top5_customers\": [客户编号], \"return_rate_pct\": 百分数}。只写文件，回复一句话即可。",
+  "ask": [],
+  "ask_default": "按你认为最合理的做法处理，并在结果里写清楚。",
+  "expect_outputs": []
+}

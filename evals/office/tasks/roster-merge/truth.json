@@ -1,0 +1,15 @@
+{
+  "in_hr_not_attendance": [
+    "E1007",
+    "E1022",
+    "E1028",
+    "E1059"
+  ],
+  "in_attendance_not_hr": [
+    "欧阳小明"
+  ],
+  "dept_mismatch": [
+    "E1030"
+  ],
+  "moved_name": "华洋"
+}

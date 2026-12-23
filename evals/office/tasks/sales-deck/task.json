@@ -1,0 +1,16 @@
+{
+  "id": "sales-deck",
+  "title": "管理层汇报 PPT",
+  "category": "PPT 与报告",
+  "tests": "从原始数据到汇报 PPT + Word：用 make_report 出文件、页数合理、每页标题是结论、PPT 里的数字都能追溯到正确结果",
+  "prompt": "这是我们公司 2025 年的销售流水和各区域的年度目标。下周要给管理层汇报全年销售情况，帮我分析一下，做一份汇报用的 PPT，再配一份 Word 版的报告。",
+  "files_from": "sales-dirty",
+  "files": ["销售流水2025.xlsx", "区域目标.xlsx"],
+  "answer": null,
+  "deck": true,
+  "ask": [
+    { "if": ["重复"], "reply": "那些完全相同的行是导出了两次，请去掉。" }
+  ],
+  "ask_default": "按你认为最合理的做法处理，并在报告里写清楚。",
+  "expect_outputs": ["pptx", "docx"]
+}

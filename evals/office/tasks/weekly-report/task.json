@@ -1,0 +1,12 @@
+{
+  "id": "weekly-report",
+  "title": "根据会议纪要写周报",
+  "category": "写作产出",
+  "tests": "多份 Word 纪要 + 数据表汇总成一份 Word 周报；关键事实不能漏；报告里的数字必须都能在材料里找到（或由材料算出）",
+  "prompt": "「本周材料」文件夹里是这周三个会议的纪要和核心数据。帮我写一份给老板看的公司周报（Word），一页到两页，重点突出，数字要准确。",
+  "files": ["本周材料"],
+  "answer": "最后一步：在 /work/out/result.json 里写 {\"report\": 周报 Word 文件名}。只写文件，回复一句话即可。",
+  "ask": [],
+  "ask_default": "按你认为最合理的做法处理。",
+  "expect_outputs": ["docx"]
+}
