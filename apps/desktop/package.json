@@ -1,7 +1,7 @@
 {
   "name": "@tokenly-studio/desktop",
   "productName": "Tokenly Studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Tokenly Studio：开源的 AI 编程与办公助手，可接 Tokenly、ChatGPT 订阅或自己的 API key",
   "author": "Tokenly",
