@@ -112,7 +112,7 @@ export const asksToShip = (text: string) => /部署|发布|上线|推送|推到|
 
 export type Situation = {
   risk?: Risk | null;
-  /** The command names folders outside the workspace that are not allowed yet. */
+  /** The call touches folders outside the workspace that are not allowed yet (a command naming them, or a file tool's path). */
   outside?: boolean;
   /** …and it deletes or moves something. */
   mutatesOutside?: boolean;
@@ -124,10 +124,12 @@ export type Situation = {
 
 /** What happens to a tool call before any user answer (docs/20 table). */
 export function decide(mode: Mode, kind: ToolKind, s: Situation = {}): Decision {
-  if (kind === "read" || kind === "other") return "allow";
+  // Reading an outside folder asks once per folder in 「只读」 and 「询问」; 「自动」 reads it like commands do (docs/30).
+  if (kind === "read" || kind === "other") return s.outside && (mode === "read-only" || mode === "ask") ? "ask" : "allow";
   if (mode === "read-only") return "deny";
   if (s.risk === "floor") return "deny";
-  if (kind === "write") return "allow"; // edits are undoable
+  // Edits are undoable; outside the workspace they still ask once per folder below 「全权」.
+  if (kind === "write") return s.outside && mode !== "full" ? "ask" : "allow";
   const r = s.risk;
   if (mode === "full") return r === "external" && s.webRead ? "ask" : "allow";
   if (mode === "auto") {
@@ -180,6 +182,20 @@ export function folderOf(p: string, home = os.homedir()): string {
   const keep = /^[a-z]:$/.test(parts[0]) ? 3 : parts[0] === "" ? 3 : 2;
   return parts.slice(0, keep).join("/") || n;
 }
+
+/**
+ * The folder to ask about when a file tool's path `abs` (real, absolute) is outside the workspace, or null when it is
+ * inside, in `allowed`, or (for reading only) in a toolchain folder (docs/30).
+ */
+export function outsidePath(abs: string, root: string, allowed: Iterable<string> = [], write = false, env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string | null {
+  const p = norm(abs);
+  if (under(p, norm(root))) return null;
+  const free = [...(write ? [] : toolchainDirs(env, home)), ...[...allowed].map(norm)];
+  if (free.some((d) => under(p, d))) return null;
+  return folderOf(p, home);
+}
+/** Whether `p` is `dir` or below it (case-insensitive, either slash). */
+export const isUnder = (p: string, dir: string) => under(norm(p), norm(dir));
 
 /**
  * Folders outside the workspace that a command names by absolute path (C:\…, /…, ~/…), minus the toolchain

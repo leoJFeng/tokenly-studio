@@ -6,7 +6,7 @@ import { ApiError, isNetworkError, networkDetail, runTurn, type Client, type Ite
 import { Checkpoints } from "./checkpoint.ts";
 import { agentSystemPrompt, badSummary, COMPACT_PROMPT, compactRequest, cutIndex, itemsChars, plainSummary } from "./context.ts";
 import { addUsage, COMPACT_MODEL, costUsd, modelInfo, ZERO_USAGE, type ModelInfo, type Usage } from "./models.ts";
-import { asksToShip, decide, type Mode, type Risk, type RiskInfo } from "./policy.ts";
+import { asksToShip, decide, toolchainDirs, type Mode, type Risk, type RiskInfo } from "./policy.ts";
 import { pruneSnapshots, Snapshots } from "./snapshot.ts";
 import { pushedRefs, remoteNames, remoteRefs, type ExternalOp } from "./external.ts";
 import fs from "node:fs";
@@ -51,6 +51,8 @@ export const REPEAT_LIMIT = 6;
  * does: every step resends the whole history, and one cache miss on a huge one costs as much as dozens of steps.
  */
 export const COMPACT_AT = 200_000;
+/** Characters of the current request kept word for word through a compaction (docs/30). */
+export const CURRENT_ASK_MAX = 8_000;
 /** Waits (seconds) before trying a step again after the connection broke; one try per entry (docs/16 §5). */
 export const NET_RETRY_WAITS = [2, 5, 10];
 
@@ -227,6 +229,9 @@ export class Agent {
       if (signal?.aborted) return false;
     }
     if (badSummary(summary)) summary = plainSummary(old);
+    // The request being worked on stays word for word (docs/30): a summary of it loses details the model needs.
+    const ask = [...old].reverse().find((i): i is Extract<Item, { type: "user" }> => i.type === "user");
+    if (ask && !this.items.slice(cut).some((i) => i.type === "user")) summary += `\n\n用户当前的要求（原文）：\n${ask.text.length > CURRENT_ASK_MAX ? ask.text.slice(0, CURRENT_ASK_MAX) + "…" : ask.text}`;
     const before = this.items.length;
     this.items = [{ type: "summary", text: summary }, ...this.items.slice(cut)];
     this.lastInput = 0;
@@ -458,7 +463,7 @@ export class Agent {
     } catch {}
     let folders: string[] = [];
     try {
-      if (mode === "ask" || mode === "auto") folders = tool.outside?.(args, ctx, this.allowedDirs) ?? [];
+      if (mode !== "full") folders = tool.outside?.(args, ctx, this.allowedDirs) ?? [];
     } catch {}
     const r = risk?.risk;
     const webRead = r === "external" && this.webRead && !this.webOk;
@@ -486,7 +491,9 @@ export class Agent {
     const remotes = r === "external" && /\bgit\s+push\b/i.test(command) ? remoteNames(this.o.root) : [];
     const before = remotes.length ? remoteRefs(this.o.root) : null;
     try {
-      const out = await tool.run(args, { ...ctx, full: mode === "full", onOutput: (chunk) => this.o.onEvent({ type: "tool_output", id: c.id, chunk }) });
+      // Outside folders this call may use (docs/30): allowed earlier, just approved, or free in this mode.
+    const dirs = [...this.allowedDirs, ...folders, ...toolchainDirs()];
+    const out = await tool.run(args, { ...ctx, full: mode === "full", dirs, onOutput: (chunk) => this.o.onEvent({ type: "tool_output", id: c.id, chunk }) });
       if (out.plan) this.o.onEvent({ type: "plan", steps: out.plan });
       if (r === "external") {
         const op: ExternalOp = { at: Date.now(), command, reason: risk!.reason };

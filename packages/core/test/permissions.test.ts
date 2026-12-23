@@ -27,7 +27,7 @@ const git = (cwd: string, ...args: string[]) => {
   return r.stdout.trim();
 };
 
-async function run(turns: ScriptedTurn[], o: { mode: "ask" | "auto" | "full"; text?: string; root?: string; snapshots?: boolean; answer?: "yes" | "no" }) {
+async function run(turns: ScriptedTurn[], o: { mode: "read-only" | "ask" | "auto" | "full"; text?: string; root?: string; snapshots?: boolean; answer?: "yes" | "no" }) {
   const srv = await fakeServer(turns);
   const root = o.root ?? project();
   const asked: { description: string; reason?: string }[] = [];
@@ -100,10 +100,46 @@ test("全权: file tools reach outside the workspace (absolute paths), undoable"
   assert.equal(fs.readFileSync(f, "utf8"), "hi");
   r.agent.checkpoints.undoAll();
   assert.ok(!fs.existsSync(f));
-  // Below 全权 the same call is refused.
+  // Below 全权 the same call asks for the folder; declined, nothing is written.
   const a = await run([{ calls: [{ name: "write_file", args: { path: f, content: "hi" } }] }, { text: "ok" }], { mode: "auto" });
-  assert.match(a.ends[0].output, /工作区之外/);
+  assert.equal(a.asked.length, 1);
+  assert.ok(a.ends[0].denied);
   assert.ok(!fs.existsSync(f));
+});
+
+// docs/30: file tools reach outside folders once the user allows the folder, like commands do.
+test("outside folders: file tools ask once per folder in 只读 / 询问, read freely in 自动, write after approval", async () => {
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tks-data-")));
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP }; // the temp folder is a free toolchain folder: not here
+  process.env.TEMP = process.env.TMP = fs.mkdtempSync(path.join(home, "temp-"));
+  try {
+    fs.writeFileSync(path.join(outside, "data.csv"), "a,b\n1,2\n");
+    const read = (p: string) => ({ calls: [{ name: "read_file", args: { path: p } }] });
+    const f = path.join(outside, "data.csv");
+    // 询问, declined: refused, nothing read.
+    const no = await run([read(f), { text: "ok" }], { mode: "ask" });
+    assert.equal(no.asked.length, 1);
+    assert.match(no.asked[0].reason ?? "", /工作区以外的文件夹/);
+    assert.ok(no.ends[0].denied);
+    // 询问, approved once: read.
+    const yes = await run([read(f), { text: "ok" }], { mode: "ask", answer: "yes" });
+    assert.equal(yes.asked.length, 1);
+    assert.match(yes.ends[0].output, /1,2/);
+    // 只读 asks too, and still cannot write.
+    const ro = await run([read(f), { calls: [{ name: "write_file", args: { path: path.join(outside, "x.txt"), content: "x" } }] }, { text: "ok" }], { mode: "read-only", answer: "yes" });
+    assert.match(ro.ends[0].output, /1,2/);
+    assert.ok(ro.ends[1].denied);
+    assert.ok(!fs.existsSync(path.join(outside, "x.txt")));
+    // 自动 reads without asking; writing asks, then works and can be undone.
+    const auto = await run([read(f), { calls: [{ name: "edit_file", args: { path: f, old_string: "1,2", new_string: "3,4" } }] }, { text: "ok" }], { mode: "auto", answer: "yes" });
+    assert.equal(auto.asked.length, 1, JSON.stringify(auto.asked));
+    assert.equal(fs.readFileSync(f, "utf8"), "a,b\n3,4\n");
+    auto.agent.checkpoints.undoAll();
+    assert.equal(fs.readFileSync(f, "utf8"), "a,b\n1,2\n");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
 });
 
 test("undo for commands: a command's deletes, edits and new files are put back from the snapshot", async () => {

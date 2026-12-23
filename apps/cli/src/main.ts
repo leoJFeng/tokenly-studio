@@ -226,9 +226,9 @@ const agentCommands = (catalog: typeof BUILTIN_MODELS): SlashCommand[] => [
     name: "mode",
     desc: "权限：只读 / 询问 / 自动 / 全权",
     choices: () => [
-      { value: "read-only", desc: "只读，不改文件不跑命令" },
+      { value: "read-only", desc: "只读，不改文件不跑命令；读文件夹以外先问" },
       { value: "ask", desc: "删除、全局安装、推送部署、文件夹以外前询问（默认）" },
-      { value: "auto", desc: "都不问（可撤销）；推送部署要你提过，改系统设置仍问" },
+      { value: "auto", desc: "都不问（可撤销）；推送部署要你提过，改系统设置、写文件夹以外仍问" },
       { value: "full", desc: "全权：什么都不问（删整个盘、读网页后往外发除外）" },
     ],
   },

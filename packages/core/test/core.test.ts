@@ -149,6 +149,8 @@ test("compaction: near the window, older turns become a summary made by the chea
   assert.ok(compactReq, "compaction used gpt-6-luna");
   const after = r.requests[r.requests.indexOf(compactReq!) + 1].body.input as { role?: string; content?: string }[];
   assert.match(String(after[0].content), /Summary of the earlier part/);
+  // docs/30: the request being worked on is kept word for word.
+  assert.match(String(after[0].content), /用户当前的要求（原文）/);
 });
 
 test("paths stay inside the workspace; .git is off limits", () => {
@@ -195,7 +197,8 @@ test("search finds matches (rg or the Node fallback); list_dir skips node_module
   assert.doesNotMatch(s.output, /node_modules/);
   const l = await TOOLS.list_dir.run({}, ctx);
   assert.match(l.output, /src\//);
-  assert.doesNotMatch(l.output, /node_modules/);
+  assert.match(l.output, /node_modules\/ （内容已跳过/); // named, so the model knows it exists (docs/30)
+  assert.doesNotMatch(l.output, /node_modules\/x/);
 });
 
 test("search stops when asked and says the result is partial (docs/22)", async () => {
@@ -240,6 +243,15 @@ test("approval matrix: 只读 / 询问 / 自动 / 全权", () => {
   assert.equal(d("auto", { risk: "external", intent: true, webRead: true }), "ask");
   assert.equal(d("auto", { outside: true }), "allow");
   assert.equal(d("auto", { outside: true, mutatesOutside: true }), "ask");
+  // docs/30: file tools outside the workspace. Reading asks in 只读 / 询问, writing asks below 全权.
+  assert.equal(decide("read-only", "read", { outside: true }), "ask");
+  assert.equal(decide("ask", "read", { outside: true }), "ask");
+  assert.equal(decide("auto", "read", { outside: true }), "allow");
+  assert.equal(decide("ask", "read"), "allow");
+  assert.equal(decide("read-only", "write", { outside: true }), "deny");
+  assert.equal(decide("ask", "write", { outside: true }), "ask");
+  assert.equal(decide("auto", "write", { outside: true }), "ask");
+  assert.equal(decide("full", "write", { outside: true }), "allow");
   // 全权: nothing asks but sending out after reading the web (the 2nd floor).
   for (const risk of ["system", "external", "local", "global"] as const) assert.equal(d("full", { risk, outside: true, mutatesOutside: true }), "allow", risk);
   assert.equal(d("full", { risk: "external", webRead: true }), "ask");

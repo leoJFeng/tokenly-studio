@@ -16,9 +16,9 @@ type Session = { id: string; root: string; title: string; model: string; mode: M
 
 // docs/20: four levels. 全权 has no line under it: choosing it opens a confirmation instead.
 const MODES: { v: Mode; label: string; hint: string }[] = [
-  { v: "read-only", label: "只读", hint: "只看不改，不执行命令" },
-  { v: "ask", label: "询问", hint: "改文件、普通命令不问；删除、全局安装、推送部署、动文件夹以外的东西会问" },
-  { v: "auto", label: "自动", hint: "改文件、运行命令、删除都不问（可撤销）；推送部署要你在消息里提过，改系统设置仍会问" },
+  { v: "read-only", label: "只读", hint: "只看不改，不执行命令；读项目文件夹以外的文件夹先问一次" },
+  { v: "ask", label: "询问", hint: "改文件、普通命令不问；删除、全局安装、推送部署会问，项目文件夹以外的文件夹每个先问一次" },
+  { v: "auto", label: "自动", hint: "改文件、运行命令、删除都不问（可撤销）；推送部署要你在消息里提过，改系统设置、写项目文件夹以外的文件夹仍会问" },
   { v: "full", label: "全权", hint: "" },
 ];
 const isMode = (v: string | null): v is Mode => v === "auto" || v === "ask" || v === "read-only" || v === "full";
@@ -358,7 +358,7 @@ export function CodeView({ models, onSpent }: { models: ModelInfo[]; onSpent: ()
         <div className="start-card">
           <div className="start-head">
             <h2>编程助手</h2>
-            <p className="muted">选一个项目文件夹，用中文描述任务。{mode === "full" ? "全权模式下助手也能读写文件夹以外的文件，项目里的改动可以撤销。" : "助手只能读写这个文件夹，改动都可以撤销。"}</p>
+            <p className="muted">选一个项目文件夹，用中文描述任务。{mode === "full" ? "全权模式下助手也能读写文件夹以外的文件，项目里的改动可以撤销。" : "助手在这个文件夹里干活，改动都可以撤销；要用到别的文件夹时会先问你。"}</p>
           </div>
           <button className={`pick ${folder ? "chosen" : ""}`} onClick={async () => setFolder((await call<string | null>("code:pick-folder")) ?? folder)}>
             <span className="pick-ic">📁</span>

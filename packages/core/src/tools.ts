@@ -10,13 +10,15 @@ import path from "node:path";
 import { createTwoFilesPatch } from "diff";
 import type { ToolSpec } from "./api.ts";
 import type { Checkpoints } from "./checkpoint.ts";
-import { commandRisk, mutates, outsideFolders, type RiskInfo, type ToolKind } from "./policy.ts";
+import { commandRisk, isUnder, mutates, outsideFolders, outsidePath, type RiskInfo, type ToolKind } from "./policy.ts";
 
 export type ToolContext = {
   root: string;
   checkpoints: Checkpoints;
   /** 「全权」 (docs/20): file tools take any path, and commands keep every variable but Tokenly's own key. */
   full?: boolean;
+  /** Folders outside the workspace the file tools may use in this call: approved by the user, or free (docs/30). */
+  dirs?: string[];
   signal?: AbortSignal;
   /** Live command output. */
   onOutput?: (chunk: string) => void;
@@ -55,11 +57,11 @@ export function truncateCommand(s: string) {
 
 export class PathError extends Error {}
 
-/** Absolute path of `p` inside the workspace, or throws. Follows symlinks of existing parents. */
-export function inside(root: string, p: unknown): string {
+/** Real absolute path of `p` (relative paths start at the workspace, ~ is home). Follows symlinks of existing parents. */
+export function realPath(root: string, p: unknown): string {
   if (typeof p !== "string" || !p.trim()) throw new PathError("缺少路径");
   const realRoot = fs.realpathSync(root);
-  let abs = path.resolve(realRoot, p);
+  let abs = path.resolve(realRoot, p.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
   // Resolve the deepest existing ancestor, so a symlink cannot point outside.
   let probe = abs;
   const rest: string[] = [];
@@ -69,18 +71,40 @@ export function inside(root: string, p: unknown): string {
     if (up === probe) break;
     probe = up;
   }
-  abs = path.join(fs.realpathSync(probe), ...rest);
-  const rel = path.relative(realRoot, abs);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new PathError(`路径在工作区之外：${p}`);
-  if (rel.split(path.sep)[0] === ".git") throw new PathError("不能直接操作 .git 目录");
+  return path.join(fs.realpathSync(probe), ...rest);
+}
+const outsideOf = (root: string, abs: string) => {
+  const rel = path.relative(fs.realpathSync(root), abs);
+  return rel.startsWith("..") || path.isAbsolute(rel);
+};
+/** Absolute path of `p` inside the workspace, or throws. Follows symlinks of existing parents. */
+export function inside(root: string, p: unknown): string {
+  const abs = realPath(root, p);
+  if (outsideOf(root, abs)) throw new PathError(`路径在工作区之外：${p}`);
+  if (path.relative(fs.realpathSync(root), abs).split(path.sep)[0] === ".git") throw new PathError("不能直接操作 .git 目录");
   return abs;
 }
-/** `p` inside the workspace, or anywhere in 「全权」 (relative paths start at the workspace either way). */
-export function resolvePath(ctx: { root: string; full?: boolean }, p: unknown): string {
-  if (!ctx.full) return inside(ctx.root, p);
-  if (typeof p !== "string" || !p.trim()) throw new PathError("缺少路径");
-  return path.resolve(fs.realpathSync(ctx.root), p.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
+/**
+ * `p` inside the workspace, in a folder of `ctx.dirs` (outside folders allowed for this call, docs/30), or anywhere in
+ * 「全权」. Relative paths start at the workspace.
+ */
+export function resolvePath(ctx: { root: string; full?: boolean; dirs?: string[] }, p: unknown): string {
+  if (ctx.full) {
+    if (typeof p !== "string" || !p.trim()) throw new PathError("缺少路径");
+    return path.resolve(fs.realpathSync(ctx.root), p.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
+  }
+  const abs = realPath(ctx.root, p);
+  if (!outsideOf(ctx.root, abs)) return inside(ctx.root, p);
+  if (ctx.dirs?.some((d) => isUnder(abs, d))) return abs;
+  throw new PathError(`路径在工作区之外：${p}（用户没有同意访问这个文件夹）`);
 }
+/** The tool's `outside` (docs/30): the folder of its path when that is outside the workspace and not yet allowed. */
+const pathOutside =
+  (key: string, write: boolean, dflt?: string) =>
+  (a: Record<string, unknown>, ctx: ToolContext, allowed: Iterable<string>): string[] => {
+    const f = outsidePath(realPath(ctx.root, a[key] ?? dflt), fs.realpathSync(ctx.root), allowed, write);
+    return f ? [f] : [];
+  };
 const relOf = (root: string, abs: string) => {
   const r = path.relative(fs.realpathSync(root), abs);
   return r.startsWith("..") || path.isAbsolute(r) ? abs.replace(/\\/g, "/") : r.replace(/\\/g, "/") || ".";
@@ -105,8 +129,12 @@ function walk(dir: string, depth: number, out: string[], root: string, limit: nu
   entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
   for (const e of entries) {
     if (out.length >= limit) return;
-    if (IGNORE.has(e.name)) continue;
     const abs = path.join(dir, e.name);
+    // Skipped folders are still named, so the model does not think they are missing (docs/30).
+    if (IGNORE.has(e.name)) {
+      if (e.isDirectory() && e.name !== ".git") out.push(relOf(root, abs) + "/ （内容已跳过，需要时直接 list_dir 这个路径）");
+      continue;
+    }
     out.push(relOf(root, abs) + (e.isDirectory() ? "/" : ""));
     if (e.isDirectory() && depth > 1) walk(abs, depth - 1, out, root, limit);
   }
@@ -250,9 +278,10 @@ export const TOOLS: Record<string, Tool> = {
     spec: {
       name: "list_dir",
       description: "List files and folders (skips .git, node_modules, build output). Use depth 1–3.",
-      parameters: { type: "object", properties: { path: { type: "string", description: "Folder relative to the workspace, default ." }, depth: { type: "integer", minimum: 1, maximum: 4 } } },
+      parameters: { type: "object", properties: { path: { type: "string", description: "Folder relative to the workspace (or an absolute path outside it), default ." }, depth: { type: "integer", minimum: 1, maximum: 4 } } },
     },
     describe: (a) => `列出 ${a.path ?? "."}`,
+    outside: pathOutside("path", false, "."),
     async run(a, ctx) {
       const dir = resolvePath(ctx, a.path ?? ".");
       const out: string[] = [];
@@ -268,6 +297,7 @@ export const TOOLS: Record<string, Tool> = {
       parameters: { type: "object", properties: { path: { type: "string" }, start_line: { type: "integer", minimum: 1 }, end_line: { type: "integer", minimum: 1 } }, required: ["path"] },
     },
     describe: (a) => `读取 ${a.path}${a.start_line ? `:${a.start_line}-${a.end_line ?? ""}` : ""}`,
+    outside: pathOutside("path", false),
     async run(a, ctx) {
       const f = resolvePath(ctx, a.path);
       const buf = fs.readFileSync(f);
@@ -288,6 +318,7 @@ export const TOOLS: Record<string, Tool> = {
       parameters: { type: "object", properties: { pattern: { type: "string" }, path: { type: "string" }, glob: { type: "string" } }, required: ["pattern"] },
     },
     describe: (a) => `搜索 "${a.pattern}"${a.path ? ` 于 ${a.path}` : ""}`,
+    outside: pathOutside("path", false, "."),
     async run(a, ctx) {
       const dir = resolvePath(ctx, a.path ?? ".");
       const pattern = String(a.pattern ?? "");
@@ -348,6 +379,7 @@ export const TOOLS: Record<string, Tool> = {
       parameters: { type: "object", properties: { path: { type: "string" }, old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" } }, required: ["path", "old_string", "new_string"] },
     },
     describe: (a) => `修改 ${a.path}`,
+    outside: pathOutside("path", true),
     async run(a, ctx) {
       const f = resolvePath(ctx, a.path);
       if (!fs.existsSync(f)) return { output: "文件不存在；新建文件请用 write_file" };
@@ -375,6 +407,7 @@ export const TOOLS: Record<string, Tool> = {
       parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
     },
     describe: (a) => `写入 ${a.path}`,
+    outside: pathOutside("path", true),
     async run(a, ctx) {
       const f = resolvePath(ctx, a.path);
       const existed = fs.existsSync(f);
