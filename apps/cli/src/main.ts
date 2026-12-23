@@ -80,25 +80,26 @@ export function parseArgs(argv: string[]): Opts {
   return o;
 }
 
-const HELP = `${pc.bold("Tokenly Studio")} ${VERSION} — 用 Tokenly 账号的编程助手和对话
+const HELP = `${pc.bold("Tokenly Studio")} ${VERSION} — 开源的编程助手和对话（Apache-2.0，github.com/leoJFeng/tokenly-studio）
+模型来自 Tokenly 账号（tokenly login），或你在桌面版「服务商」里添加的其他平台（命令行共用）
 
 用法
   tokenly                    在当前文件夹启动编程助手（交互）
   tokenly "任务描述"          直接开始一个任务
   tokenly exec "任务"         非交互运行（脚本用）；--yes 自动允许非危险操作
   tokenly chat               普通对话
-  tokenly login [--key]      登录（浏览器确认；--key 粘贴已有 API key；--no-browser 不自动打开浏览器）
+  tokenly login [--key]      登录 Tokenly（浏览器确认；--key 粘贴已有 API key；--no-browser 不自动打开浏览器）
   tokenly logout | status
   tokenly sessions           本机保存的编程会话
   tokenly resume [--last|<编号>]
 
 选项
-  -m, --model <模型>          默认 ${DEFAULT_AGENT_MODEL}
+  -m, --model <模型>          默认 ${DEFAULT_AGENT_MODEL}（登录了 Tokenly 时），否则第一个可用的模型
   --mode read-only|ask|auto|full
                              权限：只读 / 询问（默认）/ 自动 / 全权（什么都不问，见 docs/20）
   --budget <美元>             单次会话费用上限，默认不限
   --web / --no-web           联网搜索，只影响这一次。对话和编程助手默认都开，各自记住上次 /web 的选择；
-                             GPT 用自带搜索 $0.014/次，其他模型用 Tokenly 联网搜索服务 $0.001/次
+                             模型自带搜索的用自己的；不带的用桌面版「联网搜索」里设置的搜索服务
   --site <地址>               默认 ${DEFAULT_SITE}
 
 交互模式内输入 /help 查看命令。`;
