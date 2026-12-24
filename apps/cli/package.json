@@ -1,6 +1,6 @@
 {
   "name": "tokenly-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Tokenly Studio 命令行：开源的 AI 编程助手和对话（tokenly 命令），可接 Tokenly 或自己的服务商",
   "keywords": ["tokenly", "ai", "coding-agent", "cli", "llm", "gpt", "deepseek"],
   "homepage": "https://viptokenly.com",

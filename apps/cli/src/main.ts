@@ -52,7 +52,7 @@ import {
   type SessionData,
 } from "@tokenly-studio/core";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 
 type Opts = { model?: string; mode?: Mode; budget?: number; yes?: boolean; key?: boolean; site?: string; last?: boolean; web?: boolean; noBrowser?: boolean; positional: string[] };
 export function parseArgs(argv: string[]): Opts {

@@ -14,6 +14,11 @@ export async function fakeServer(turns: ScriptedTurn[], summaries: string[] = []
     for await (const c of req) raw += c;
     const body = JSON.parse(raw || "{}");
     requests.push({ path: req.url ?? "", body, headers: req.headers });
+    const bad = unpaired(body);
+    if (bad) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      return void res.end(JSON.stringify({ error: { message: bad } }));
+    }
     // Compaction requests (cheap model + summary prompt) are answered out of band.
     const isSummary = String(body.instructions ?? body.messages?.[0]?.content ?? "").startsWith("You write summaries of coding sessions");
     const t = isSummary ? { text: summaries.shift() ?? "摘要：用户在修 add 函数的 bug，已改 src/add.ts，下一步跑测试确认。", usage: { input: 500, output: 50 } } : (turns[n++] ?? { text: "（脚本已用完）" });
@@ -52,6 +57,27 @@ export async function fakeServer(turns: ScriptedTurn[], summaries: string[] = []
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const port = (server.address() as AddressInfo).port;
   return { baseUrl: `http://127.0.0.1:${port}/v1`, requests, close: () => new Promise<void>((r) => server.close(() => r())) };
+}
+
+/** What the real APIs answer 400 to: a tool result without its call before it, or a call without a result. */
+function unpaired(body: { input?: { type?: string; call_id?: string }[]; messages?: { role: string; tool_calls?: { id: string }[]; tool_call_id?: string }[] }) {
+  const open = new Set<string>();
+  const result = (id = "") => (open.delete(id) ? "" : `No tool call found for function call output with call_id ${id}.`);
+  for (const i of Array.isArray(body.input) ? body.input : []) {
+    if (i.type === "function_call") open.add(i.call_id!);
+    else if (i.type === "function_call_output") {
+      const e = result(i.call_id);
+      if (e) return e;
+    }
+  }
+  for (const m of body.messages ?? []) {
+    if (m.role === "tool") {
+      const e = result(m.tool_call_id);
+      if (e) return e;
+    } else if (open.size) break;
+    for (const c of m.tool_calls ?? []) open.add(c.id);
+  }
+  return open.size ? `No tool output found for function call ${[...open][0]}.` : "";
 }
 
 function chunk(s: string) {

@@ -74,10 +74,15 @@ export const estimateTokens = (s: string) => Math.ceil(s.length / 3);
 export const itemsChars = (items: Item[]) =>
   items.reduce((a, it) => a + ("text" in it && it.text ? it.text.length : 0) + ("output" in it ? it.output.length : 0) + ("args" in it ? it.args.length : 0), 0);
 
-/** Index from which items are kept verbatim: about the last `keep` items, never splitting a tool call from its result. */
+/**
+ * Index from which items are kept verbatim: about the last `keep` items, never splitting a model step. One step may
+ * make several calls (reasoning, call A, call B, result A, result B): all of it is kept or none (docs/31).
+ */
 export function cutIndex(items: Item[], keep = 12) {
+  const fromModel = (it: Item) => it.type === "reasoning" || it.type === "assistant" || it.type === "tool_call";
+  const starts = (i: number) => items[i].type !== "tool_result" && !(fromModel(items[i]) && fromModel(items[i - 1]));
   let i = Math.max(0, items.length - keep);
-  while (i > 0 && (items[i].type === "tool_result" || items[i].type === "reasoning")) i--;
+  while (i > 0 && !starts(i)) i--;
   return i;
 }
 

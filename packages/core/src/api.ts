@@ -4,6 +4,7 @@
  * internal conversation format so the agent loop does not care which one a model uses.
  * The platform forces store=false, so every request carries the whole conversation.
  */
+import { randomUUID } from "node:crypto";
 import { planError } from "./chatgpt.ts";
 import type { ModelInfo, Usage } from "./models.ts";
 
@@ -167,14 +168,49 @@ async function* sse(r: Response): AsyncGenerator<Record<string, unknown>> {
   }
 }
 
+/**
+ * Every API rejects a conversation where a tool call and its result are not paired, and a saved one would then fail
+ * forever (docs/31). Results without a call are dropped; a call without a result (stopped or failed midway) gets one,
+ * right after its step. A valid conversation comes back unchanged. Matched by position: ids may repeat between steps.
+ */
+export function pairToolItems(items: Item[]): Item[] {
+  const out: Item[] = [];
+  let open: string[] = []; // calls of the current step still without a result
+  const close = (from: number) => {
+    for (const id of open) {
+      let found: Item | undefined;
+      for (let j = from; j < items.length && !found; j++) {
+        const it = items[j];
+        if (it.type === "tool_call" && it.id === id) break;
+        if (it.type === "tool_result" && it.id === id) found = it;
+      }
+      out.push(found ?? { type: "tool_result", id, output: "（已中止）" });
+    }
+    open = [];
+  };
+  for (const [i, it] of items.entries()) {
+    if (it.type === "tool_result") {
+      const at = open.indexOf(it.id);
+      if (at < 0) continue;
+      open.splice(at, 1);
+    } else if (it.type === "user" || it.type === "summary" || items[i - 1]?.type === "tool_result") close(i);
+    if (it.type === "tool_call") open.push(it.id);
+    out.push(it);
+  }
+  close(items.length);
+  return out;
+}
+
 export async function runTurn(c: Client, req: TurnRequest, on: (e: StreamEvent) => void): Promise<TurnResult> {
   // Reasoning only goes back to the provider that wrote it (another one cannot read it, docs/11).
   const by = req.model.provider?.id;
-  const r = { ...req, items: req.items.filter((i) => i.type !== "reasoning" || i.by === by) };
+  const r = { ...req, items: pairToolItems(req.items).filter((i) => i.type !== "reasoning" || i.by === by) };
   const out = await (req.model.wire === "responses" ? responsesTurn(c, r, on) : req.model.wire === "anthropic" ? anthropicTurn(c, r, on) : chatTurn(c, r, on));
   if (by) for (const i of out.items) if (i.type === "reasoning") i.by = by;
   return out;
 }
+/** For providers that send calls without an id: unique in the whole session, not just in this step. */
+const newCallId = () => `call_${randomUUID().replace(/-/g, "")}`;
 /** The model name the upstream API knows. */
 const upstream = (m: ModelInfo) => m.upstream ?? m.id;
 /** A provider-reported price in a usage object, when there is one (OpenRouter: usage.cost). */
@@ -339,9 +375,9 @@ async function chatTurn(c: Client, req: TurnRequest, on: (e: StreamEvent) => voi
   const items: Item[] = [];
   if (reasoning) items.push({ type: "reasoning", text: reasoning });
   if (text) items.push({ type: "assistant", text });
-  for (const [i, call] of calls.entries()) {
+  for (const call of calls) {
     if (!call) continue;
-    const item = { type: "tool_call" as const, id: call.id || `call_${i}`, name: call.name, args: call.args || "{}" };
+    const item = { type: "tool_call" as const, id: call.id || newCallId(), name: call.name, args: call.args || "{}" };
     items.push(item);
     on(item);
   }
@@ -447,7 +483,7 @@ async function anthropicTurn(c: Client, req: TurnRequest, on: (e: StreamEvent) =
       if (!b) continue;
       if (b.type === "text") text += b.text;
       else if (b.type === "tool_use") {
-        const call = { type: "tool_call" as const, id: b.id ?? `call_${e.index}`, name: b.name ?? "", args: b.json || "{}" };
+        const call = { type: "tool_call" as const, id: b.id || newCallId(), name: b.name ?? "", args: b.json || "{}" };
         items.push(call);
         on(call);
       } else if (b.type === "thinking" && b.signature) items.push({ type: "reasoning", raw: { type: "thinking", thinking: b.text, signature: b.signature } });
